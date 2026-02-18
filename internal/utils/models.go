@@ -5,3 +5,8 @@ type RestResponse struct {
 	Status int
 	Err    error
 }
+
+type EncoderDBRequest struct {
+	Code string
+	Url  string
+}

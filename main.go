@@ -1,31 +1,51 @@
 package main
 
 import (
-	"fmt"
-	"net/http"
+	"database/sql"
+	"log"
+	"url-shortener/internal/adapter/client"
 	handler "url-shortener/internal/adapter/handler"
 	service "url-shortener/internal/business"
+	"url-shortener/internal/utils"
 
 	"github.com/gin-gonic/gin"
+	_ "modernc.org/sqlite"
 )
+
+func CORSMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, GET")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization")
+
+		c.Next()
+	}
+}
 
 func main() {
 	server := gin.Default()
-	server.Use(gin.Logger())
+	server.Use(CORSMiddleware())
 
 	server.SetTrustedProxies([]string{"192.168.0.1"})
 
-	server.GET("/", func(ctx *gin.Context) {
-		fmt.Printf("Client IP address: %s\n", ctx.ClientIP())
-		ctx.JSON(http.StatusOK, "Hello World!")
-	})
+	database, err := sql.Open("sqlite", "local.db")
+	if err != nil {
+		log.Fatal(utils.DB_FAILED_OPEN)
+	}
+	defer database.Close()
 
-	UrlShortenerService := service.NewUrlShortenerService()
-	UrlShortenerHandler := handler.NewUrlShortenerHandler(UrlShortenerService)
+	if err = database.Ping(); err != nil {
+		log.Fatal(utils.DB_FAILED_CONN)
+	}
 
-	UrlShortenerHandler.Register(server)
+	encoderClient := client.NewUrlShortenerClient(database)
+
+	urlShortenerService := service.NewUrlShortenerService(encoderClient)
+	urlShortenerHandler := handler.NewUrlShortenerHandler(urlShortenerService)
+
+	urlShortenerHandler.Register(server)
 
 	if err := server.Run(); err != nil {
-		fmt.Println("Error while initializing http server...")
+		log.Fatal("Error while initializing http server:", err)
 	}
 }
